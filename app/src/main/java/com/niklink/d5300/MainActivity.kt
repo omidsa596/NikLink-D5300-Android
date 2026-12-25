@@ -1,8 +1,12 @@
 package com.niklink.d5300
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -26,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.niklink.d5300.editor.PhotoEditorScreen
 import com.niklink.d5300.ptp.CameraPhoto
 import com.niklink.d5300.ui.FormatFilter
 import com.niklink.d5300.ui.GalleryViewModel
@@ -65,6 +70,30 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun NikLinkApp(viewModel: GalleryViewModel) {
     val state by viewModel.uiState.collectAsState()
+    var editingUri by remember { mutableStateOf<Uri?>(null) }
+    var showAboutDialog by remember { mutableStateOf(false) }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            editingUri = uri
+        }
+    }
+
+    val openGalleryEditor = {
+        photoPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
+
+    if (editingUri != null) {
+        PhotoEditorScreen(
+            imageUri = editingUri!!,
+            onBack = { editingUri = null },
+        )
+        return
+    }
 
     val filteredPhotos = remember(state.photos, state.formatFilter) {
         state.photos.filter { photo ->
@@ -76,24 +105,75 @@ fun NikLinkApp(viewModel: GalleryViewModel) {
         }
     }
 
+    if (showAboutDialog) {
+        AlertDialog(
+            onDismissRequest = { showAboutDialog = false },
+            containerColor = SurfaceDark,
+            title = {
+                Text("نیک‌لینک D5300", color = InkLight, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "نسخه 1.1.0 · انتقال دسته‌ای بی‌سیم با کیفیت اصلی و ادیتور هوش مصنوعی آفلاین.",
+                        color = InkMuted,
+                        fontSize = 13.sp,
+                    )
+                    HorizontalDivider(color = BorderDark)
+                    Text(
+                        text = "توسعه‌دهنده: omidsa596",
+                        color = NikonAmber,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                    )
+                    Text(
+                        text = "امکانات ویرایشگر: ادیت هوش مصنوعی یک‌کلیکه، HDR، رنگ زنده، سینمایی، غروب گرم، وینتیج و سیاه‌وسفید با ذخیره تمام‌رزولوشن.",
+                        color = InkMuted,
+                        fontSize = 12.sp,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAboutDialog = false }) {
+                    Text("بستن", color = NikonAmber, fontWeight = FontWeight.Bold)
+                }
+            },
+        )
+    }
+
     Scaffold(
         containerColor = CanvasDark,
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = "نیک‌لینک D5300",
-                        fontWeight = FontWeight.Bold,
-                        color = InkLight,
-                    )
+                    Column {
+                        Text(
+                            text = "نیک‌لینک D5300",
+                            fontWeight = FontWeight.Bold,
+                            color = InkLight,
+                            fontSize = 17.sp,
+                        )
+                        Text(
+                            text = "by omidsa596",
+                            color = InkMuted,
+                            fontSize = 10.sp,
+                        )
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = CanvasDark),
                 actions = {
+                    TextButton(onClick = openGalleryEditor) {
+                        Text("ادیت عکس", color = NikonAmber, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    }
+                    TextButton(onClick = { showAboutDialog = true }) {
+                        Text("درباره", color = InkMuted, fontSize = 12.sp)
+                    }
                     TextButton(onClick = { viewModel.connectAndLoadPhotos() }) {
                         Text(
-                            text = if (state.isConnected) "بروزرسانی" else "اتصال به دوربین",
-                            color = NikonAmber,
+                            text = if (state.isConnected) "بروزرسانی" else "اتصال",
+                            color = InkLight,
                             fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
                         )
                     }
                 }
@@ -158,6 +238,45 @@ fun NikLinkApp(viewModel: GalleryViewModel) {
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
+            // Quick Edit Banner for last transferred JPEG
+            state.lastSavedJpegUri?.let { savedUri ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp, bottom = 8.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF1B180F))
+                        .border(1.dp, NikonAmber.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "آخرین عکس ذخیره شد",
+                            color = NikonAmber,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                        )
+                        Text(
+                            text = state.lastSavedFilename ?: "آماده ادیت هوشمند",
+                            color = InkMuted,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                        )
+                    }
+                    Button(
+                        onClick = { editingUri = savedUri },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = NikonAmber,
+                            contentColor = Color(0xFF111317),
+                        ),
+                    ) {
+                        Text("✨ ادیت", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+            }
+
             // فیلتر فرمت‌ها
             if (state.isConnected) {
                 Row(
@@ -240,6 +359,19 @@ fun NikLinkApp(viewModel: GalleryViewModel) {
                         ) {
                             Text("اتصال و دریافت لیست عکس‌ها", fontWeight = FontWeight.Bold)
                         }
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = openGalleryEditor,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("✨ ادیت هوش مصنوعی عکس‌های گالری", color = NikonAmber, fontWeight = FontWeight.SemiBold)
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = "توسعه‌دهنده: omidsa596",
+                            color = InkMuted,
+                            fontSize = 11.sp,
+                        )
                     }
                 }
             } else if (state.isConnecting) {

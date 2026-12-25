@@ -3,6 +3,7 @@ package com.niklink.d5300.ptp
 import android.content.ContentValues
 import android.content.Context
 import android.net.Network
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -142,7 +143,7 @@ class PtpIpClient(
         context: Context,
         photo: CameraPhoto,
         onProgress: (bytesRead: Long, totalBytes: Long) -> Unit,
-    ): Boolean = withContext(Dispatchers.IO) {
+    ): Uri? = withContext(Dispatchers.IO) {
         val txId = transactionId++
         sendCommandPacket(OP_GET_OBJECT, txId, intArrayOf(photo.handle))
 
@@ -185,8 +186,10 @@ class PtpIpClient(
             }
             if (!success) {
                 resolver.delete(targetUri, null, null)
+                null
+            } else {
+                targetUri
             }
-            success
         } catch (e: Exception) {
             resolver.delete(targetUri, null, null)
             throw e

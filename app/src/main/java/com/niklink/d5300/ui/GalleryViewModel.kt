@@ -3,6 +3,7 @@ package com.niklink.d5300.ui
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.niklink.d5300.ptp.CameraPhoto
@@ -35,6 +36,8 @@ data class NikLinkUiState(
     val formatFilter: FormatFilter = FormatFilter.ALL,
     val transfer: TransferState = TransferState(),
     val cameraIp: String = "192.168.1.1",
+    val lastSavedJpegUri: Uri? = null,
+    val lastSavedFilename: String? = null,
 )
 
 class GalleryViewModel(app: Application) : AndroidViewModel(app) {
@@ -131,6 +134,8 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
 
         viewModelScope.launch {
             var completed = 0
+            var latestJpegUri: Uri? = _uiState.value.lastSavedJpegUri
+            var latestJpegName: String? = _uiState.value.lastSavedFilename
             _uiState.update {
                 it.copy(
                     transfer = TransferState(
@@ -145,7 +150,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
             for (photo in targets) {
                 val startTime = System.currentTimeMillis()
                 try {
-                    activeClient.downloadToGallery(
+                    val savedUri = activeClient.downloadToGallery(
                         context = getApplication(),
                         photo = photo,
                     ) { read, total ->
@@ -162,13 +167,21 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
                             )
                         }
                     }
-                    completed++
+                    if (savedUri != null) {
+                        completed++
+                        if (!photo.isRaw) {
+                            latestJpegUri = savedUri
+                            latestJpegName = photo.filename
+                        }
+                    }
                     _uiState.update { s ->
                         s.copy(
                             transfer = s.transfer.copy(
                                 completedCount = completed,
                                 fileProgress = 1f,
-                            )
+                            ),
+                            lastSavedJpegUri = latestJpegUri,
+                            lastSavedFilename = latestJpegName,
                         )
                     }
                 } catch (e: Exception) {
