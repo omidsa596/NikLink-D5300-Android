@@ -1,0 +1,92 @@
+name: Build Release APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  build-release-apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 34 & Build Tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Prepare Release Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          mkdir -p app/keystore
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > app/keystore/release.jks
+            echo "SIGN_STORE_PASSWORD=$KEYSTORE_PASSWORD" >> $GITHUB_ENV
+            echo "SIGN_KEY_ALIAS=$KEY_ALIAS" >> $GITHUB_ENV
+            echo "SIGN_KEY_PASSWORD=$KEY_PASSWORD" >> $GITHUB_ENV
+          else
+            echo "No keystore secret found — generating a self-signed release keystore so the APK installs cleanly."
+            keytool -genkeypair -v \
+              -keystore app/keystore/release.jks \
+              -storetype JKS \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -alias niklink \
+              -storepass niklink123 \
+              -keypass niklink123 \
+              -dname "CN=NikLink D5300, OU=Photography, O=NikLink, L=Tehran, C=IR"
+            echo "SIGN_STORE_PASSWORD=niklink123" >> $GITHUB_ENV
+            echo "SIGN_KEY_ALIAS=niklink" >> $GITHUB_ENV
+            echo "SIGN_KEY_PASSWORD=niklink123" >> $GITHUB_ENV
+          fi
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Signed Release APK
+        env:
+          RELEASE_STORE_FILE: keystore/release.jks
+          RELEASE_STORE_PASSWORD: ${{ env.SIGN_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ env.SIGN_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ env.SIGN_KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Rename Release APK
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/NikLink-D5300-release.apk
+          ls -lh app/build/outputs/apk/release/NikLink-D5300-release.apk
+
+      - name: Upload Release APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NikLink-D5300-release-apk
+          path: app/build/outputs/apk/release/NikLink-D5300-release.apk
+          retention-days: 30
+
+      - name: Write Build Summary
+        run: |
+          echo "### فایل APK ریلیز با موفقیت ساخته شد" >> $GITHUB_STEP_SUMMARY
+          echo "از بخش **Artifacts** همین صفحه، فایل `NikLink-D5300-release-apk` را دانلود کنید." >> $GITHUB_STEP_SUMMARY
